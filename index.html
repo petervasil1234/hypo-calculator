@@ -1,0 +1,1501 @@
+<!doctype html>
+<html lang="sk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<meta name="description" content="Orientačný prepočet DSTI, DTI a LTV podľa limitov NBS — ukáže, ktorý limit zastaví žiadosť o hypotéku ako prvý a aký úver z neho vychádza.">
+<title>Kalkulačka DSTI, DTI a LTV</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20100%20100%22%3E%3Ctext%20y%3D%22.9em%22%20font-size%3D%2290%22%3E%F0%9F%8F%A6%3C%2Ftext%3E%3C%2Fsvg%3E">
+</head>
+<body>
+<style>
+  :root {
+    --bg: #F4F6F5;
+    --surface: #FFFFFF;
+    --surface-2: #EDF1F0;
+    --ink: #14201E;
+    --ink-2: #536260;
+    --ink-3: #7C8C89;
+    --line: #D8E0DE;
+    --line-strong: #B9C6C3;
+    --accent: #14635B;
+    --accent-soft: #E2EDEB;
+    --ok: #1E7A4E;
+    --ok-soft: #E1F0E7;
+    --warn: #9E7025;
+    --warn-soft: #F6EDDC;
+    --bad: #A3382F;
+    --bad-soft: #F7E5E2;
+    --shadow: 0 1px 2px rgba(20, 32, 30, .05), 0 8px 24px -16px rgba(20, 32, 30, .18);
+
+    --serif: "Iowan Old Style", "Palatino Linotype", Palatino, "Book Antiqua", Georgia, serif;
+    --sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    --mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, monospace;
+  }
+
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #0E1615;
+      --surface: #16211F;
+      --surface-2: #1D2A28;
+      --ink: #E6EDEB;
+      --ink-2: #94A4A1;
+      --ink-3: #74837F;
+      --line: #27352F;
+      --line-strong: #3A4A45;
+      --accent: #58BCAE;
+      --accent-soft: #17302D;
+      --ok: #55C289;
+      --ok-soft: #142C21;
+      --warn: #D3A24E;
+      --warn-soft: #2E2517;
+      --bad: #E17C72;
+      --bad-soft: #331B19;
+      --shadow: 0 1px 2px rgba(0, 0, 0, .3), 0 8px 24px -16px rgba(0, 0, 0, .6);
+    }
+  }
+
+  :root[data-theme="dark"] {
+    --bg: #0E1615;
+    --surface: #16211F;
+    --surface-2: #1D2A28;
+    --ink: #E6EDEB;
+    --ink-2: #94A4A1;
+    --ink-3: #74837F;
+    --line: #27352F;
+    --line-strong: #3A4A45;
+    --accent: #58BCAE;
+    --accent-soft: #17302D;
+    --ok: #55C289;
+    --ok-soft: #142C21;
+    --warn: #D3A24E;
+    --warn-soft: #2E2517;
+    --bad: #E17C72;
+    --bad-soft: #331B19;
+    --shadow: 0 1px 2px rgba(0, 0, 0, .3), 0 8px 24px -16px rgba(0, 0, 0, .6);
+  }
+
+  * { box-sizing: border-box; }
+
+  /* Stránka nesmie závisieť od resetu hostiteľa — beží aj samostatne. */
+  h1, h2, h3, p, ul, ol { margin: 0; }
+  ul { padding: 0; }
+
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--ink);
+    font-family: var(--sans);
+    font-size: 15px;
+    line-height: 1.55;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  .wrap {
+    max-width: 1180px;
+    margin: 0 auto;
+    padding: 32px 20px 72px;
+    display: flex;
+    flex-direction: column;
+    gap: 28px;
+  }
+
+  /* ---------- header ---------- */
+
+  .masthead {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding-bottom: 24px;
+    border-bottom: 1px solid var(--line);
+  }
+
+  .eyebrow {
+    font-family: var(--mono);
+    font-size: 11px;
+    letter-spacing: .13em;
+    text-transform: uppercase;
+    color: var(--accent);
+  }
+
+  .masthead h1 {
+    font-family: var(--serif);
+    font-size: clamp(28px, 4.6vw, 42px);
+    font-weight: 600;
+    letter-spacing: -.015em;
+    line-height: 1.1;
+    text-wrap: balance;
+    margin: 0;
+  }
+
+  .lede {
+    color: var(--ink-2);
+    max-width: 62ch;
+    margin: 0;
+  }
+
+  /* ---------- shell ---------- */
+
+  .shell {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 372px;
+    gap: 28px;
+    align-items: start;
+  }
+
+  .col {
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+    min-width: 0;
+  }
+
+  .rail {
+    position: sticky;
+    top: 20px;
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+    min-width: 0;
+  }
+
+  /* ---------- cards ---------- */
+
+  .card {
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    box-shadow: var(--shadow);
+    overflow: hidden;
+  }
+
+  .card-head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 14px 18px;
+    border-bottom: 1px solid var(--line);
+    background: var(--surface-2);
+  }
+
+  .card-head h2 {
+    font-family: var(--sans);
+    font-size: 13px;
+    font-weight: 650;
+    letter-spacing: .04em;
+    text-transform: uppercase;
+    margin: 0;
+  }
+
+  .card-head .step {
+    font-family: var(--mono);
+    font-size: 11px;
+    color: var(--ink-3);
+  }
+
+  .card-body {
+    padding: 18px;
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+  }
+
+  /* ---------- fields ---------- */
+
+  .grid-2 {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(148px, 1fr));
+    gap: 14px;
+  }
+
+  .field {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    min-width: 0;
+  }
+
+  .field > label {
+    font-size: 12.5px;
+    font-weight: 550;
+    color: var(--ink-2);
+    line-height: 1.35;
+  }
+
+  /* V mriežkach musia inputy sedieť na jednej linke, aj keď sa label zlomí
+     do dvoch riadkov — preto má miesto pre label pevnú výšku. */
+  .grid-2 > .field > label { min-height: 2.7em; }
+
+  .input-shell {
+    display: flex;
+    align-items: center;
+    background: var(--bg);
+    border: 1px solid var(--line-strong);
+    border-radius: 7px;
+    overflow: hidden;
+  }
+
+  .input-shell:focus-within {
+    border-color: var(--accent);
+    box-shadow: 0 0 0 3px var(--accent-soft);
+  }
+
+  .input-shell input {
+    flex: 1;
+    min-width: 0;
+    border: 0;
+    outline: none;
+    background: transparent;
+    color: var(--ink);
+    font-family: var(--mono);
+    font-size: 15px;
+    font-variant-numeric: tabular-nums;
+    padding: 9px 10px;
+  }
+
+  .unit {
+    font-family: var(--mono);
+    font-size: 12px;
+    color: var(--ink-3);
+    padding: 0 10px 0 4px;
+    flex: none;
+  }
+
+  .hint {
+    font-size: 11.5px;
+    color: var(--ink-3);
+    line-height: 1.4;
+  }
+
+  .check {
+    display: flex;
+    align-items: flex-start;
+    gap: 9px;
+    font-size: 13px;
+    color: var(--ink-2);
+    cursor: pointer;
+    padding: 10px 12px;
+    background: var(--bg);
+    border: 1px solid var(--line);
+    border-radius: 7px;
+  }
+
+  .check input {
+    margin: 2px 0 0;
+    accent-color: var(--accent);
+    flex: none;
+  }
+
+  .check b { color: var(--ink); font-weight: 600; }
+
+  .note {
+    font-size: 12.5px;
+    color: var(--ink-2);
+    background: var(--accent-soft);
+    border-left: 2px solid var(--accent);
+    padding: 10px 12px;
+    border-radius: 0 6px 6px 0;
+    line-height: 1.5;
+  }
+
+  /* ---------- verdict ---------- */
+
+  .verdict { padding: 18px; display: flex; flex-direction: column; gap: 14px; }
+
+  .verdict-label {
+    font-family: var(--mono);
+    font-size: 11px;
+    letter-spacing: .11em;
+    text-transform: uppercase;
+    color: var(--ink-3);
+  }
+
+  .verdict-figure {
+    font-family: var(--mono);
+    font-size: clamp(30px, 6vw, 40px);
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    letter-spacing: -.02em;
+    line-height: 1;
+    color: var(--accent);
+  }
+
+  .verdict-because {
+    font-size: 13px;
+    color: var(--ink-2);
+    padding-top: 12px;
+    border-top: 1px solid var(--line);
+    line-height: 1.5;
+  }
+
+  .verdict-because b { color: var(--ink); }
+
+  .pay-row {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 12px;
+  }
+
+  .pay-cell {
+    background: var(--bg);
+    border: 1px solid var(--line);
+    border-radius: 7px;
+    padding: 10px 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    min-width: 0;
+  }
+
+  .pay-cell .k { font-size: 11.5px; color: var(--ink-3); line-height: 1.3; }
+
+  .pay-cell .v {
+    font-family: var(--mono);
+    font-size: 18px;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* ---------- gates ---------- */
+
+  .gates { display: flex; flex-direction: column; }
+
+  .gate {
+    padding: 16px 18px;
+    display: flex;
+    flex-direction: column;
+    gap: 9px;
+    border-bottom: 1px solid var(--line);
+  }
+
+  .gate:last-child { border-bottom: 0; }
+
+  .gate-top {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 10px;
+  }
+
+  .gate-name {
+    font-size: 13px;
+    font-weight: 650;
+  }
+
+  .gate-name span {
+    font-weight: 400;
+    color: var(--ink-3);
+    font-size: 12px;
+  }
+
+  .gate-val {
+    font-family: var(--mono);
+    font-size: 15px;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    flex: none;
+  }
+
+  .track {
+    position: relative;
+    height: 9px;
+    background: var(--surface-2);
+    border-radius: 5px;
+    overflow: hidden;
+  }
+
+  .fill {
+    position: absolute;
+    inset: 0 auto 0 0;
+    border-radius: 5px;
+    transition: width .18s ease, background-color .18s ease;
+  }
+
+  .limit-tick {
+    position: absolute;
+    top: -3px;
+    bottom: -3px;
+    left: 74.07%;
+    width: 2px;
+    background: var(--ink);
+    opacity: .55;
+    border-radius: 1px;
+  }
+
+  .gate-foot {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+
+  .gate-why { font-size: 11.5px; color: var(--ink-3); line-height: 1.4; }
+
+  .pill {
+    font-family: var(--mono);
+    font-size: 10.5px;
+    letter-spacing: .07em;
+    text-transform: uppercase;
+    padding: 3px 8px;
+    border-radius: 4px;
+    font-weight: 600;
+    white-space: nowrap;
+    flex: none;
+  }
+
+  .pill.ok   { background: var(--ok-soft);   color: var(--ok); }
+  .pill.warn { background: var(--warn-soft); color: var(--warn); }
+  .pill.bad  { background: var(--bad-soft);  color: var(--bad); }
+
+  .fill.ok   { background: var(--ok); }
+  .fill.warn { background: var(--warn); }
+  .fill.bad  { background: var(--bad); }
+
+  /* ---------- table ---------- */
+
+  .table-scroll { overflow-x: auto; }
+
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    font-variant-numeric: tabular-nums;
+  }
+
+  th, td {
+    text-align: right;
+    padding: 9px 10px;
+    border-bottom: 1px solid var(--line);
+    white-space: nowrap;
+  }
+
+  th:first-child, td:first-child { text-align: left; }
+
+  thead th {
+    font-family: var(--sans);
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: .05em;
+    text-transform: uppercase;
+    color: var(--ink-3);
+  }
+
+  tbody td { font-family: var(--mono); font-size: 13.5px; }
+  tbody td:first-child { font-weight: 600; }
+  tbody tr:last-child td { border-bottom: 0; }
+  tbody tr.highlight { background: var(--accent-soft); }
+
+  table.caps { font-size: 12.5px; }
+  table.caps th, table.caps td { padding: 8px 6px; }
+  table.caps tbody td { font-size: 12.5px; }
+  table.caps tbody td:first-child { font-family: var(--sans); font-weight: 600; }
+  .tsub { font-weight: 400; color: var(--ink-3); font-size: 11px; }
+  td.neg { color: var(--bad); }
+  td.left-ok { color: var(--ok); }
+
+  /* ---------- footnotes ---------- */
+
+  .footnotes {
+    border-top: 1px solid var(--line);
+    padding-top: 20px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .footnotes h2 {
+    font-family: var(--serif);
+    font-size: 17px;
+    font-weight: 600;
+    margin: 0 0 2px;
+  }
+
+  .footnotes ul { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 7px; }
+  .footnotes li { font-size: 13px; color: var(--ink-2); line-height: 1.5; }
+  .footnotes b { color: var(--ink); }
+
+  /* ---------- obligations ---------- */
+
+  .field-narrow { max-width: 240px; }
+
+  .oblig-list { display: flex; flex-direction: column; gap: 12px; }
+
+  .oblig {
+    background: var(--bg);
+    border: 1px solid var(--line-strong);
+    border-radius: 8px;
+    padding: 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+
+  .oblig-head { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .oblig-head .input-shell { flex: 1; min-width: 120px; background: var(--surface); }
+
+  select.type-sel {
+    flex: none;
+    border: 1px solid var(--line-strong);
+    border-radius: 7px;
+    background: var(--surface);
+    color: var(--ink);
+    font-family: var(--sans);
+    font-size: 13px;
+    font-weight: 550;
+    padding: 9px 8px;
+    outline: none;
+  }
+
+  select.type-sel:focus-visible { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+
+  .btn-del {
+    flex: none;
+    width: 34px;
+    height: 34px;
+    border: 1px solid var(--line-strong);
+    border-radius: 7px;
+    background: var(--surface);
+    color: var(--ink-3);
+    font-size: 17px;
+    line-height: 1;
+    cursor: pointer;
+  }
+
+  .btn-del:hover { color: var(--bad); border-color: var(--bad); }
+  .btn-del:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+
+  .oblig-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(116px, 1fr)); gap: 10px; }
+  .oblig-fields .input-shell { background: var(--surface); }
+
+  .ofield { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+  .ofield > span { font-size: 11px; color: var(--ink-3); line-height: 1.3; min-height: 2.6em; }
+
+  /* Limit sa zobrazuje ako jediné pole v riadku — bez stropu by sa roztiahol
+     na celú šírku mriežky. */
+  .ofield[data-field="lim"] { max-width: 240px; }
+  .ofield.hide, .oblig-stress.hide, .empty.hide { display: none; }
+
+  .oblig-stress {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    flex-wrap: wrap;
+    padding-top: 10px;
+    border-top: 1px dashed var(--line-strong);
+    font-size: 12.5px;
+    color: var(--ink-2);
+  }
+
+  .oblig-stress label { display: flex; align-items: center; gap: 8px; cursor: pointer; }
+  .oblig-stress input { accent-color: var(--accent); }
+
+  .stress-out {
+    font-family: var(--mono);
+    font-size: 12px;
+    font-variant-numeric: tabular-nums;
+    color: var(--warn);
+    font-weight: 600;
+    text-align: right;
+  }
+
+  .btn-add {
+    align-self: flex-start;
+    border: 1px dashed var(--line-strong);
+    border-radius: 7px;
+    background: transparent;
+    color: var(--accent);
+    font-family: var(--sans);
+    font-size: 13px;
+    font-weight: 600;
+    padding: 9px 14px;
+    cursor: pointer;
+  }
+
+  .btn-add:hover { border-color: var(--accent); background: var(--accent-soft); }
+  .btn-add:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+
+  .empty {
+    font-size: 12.5px;
+    color: var(--ink-2);
+    background: var(--bg);
+    border: 1px dashed var(--line-strong);
+    border-radius: 8px;
+    padding: 14px;
+    line-height: 1.5;
+  }
+
+  .oblig-sum {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+    gap: 12px;
+    padding-top: 14px;
+    border-top: 1px solid var(--line);
+  }
+
+  .oblig-sum > div { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+  .oblig-sum span { font-size: 11.5px; color: var(--ink-3); }
+
+  .oblig-sum b {
+    font-family: var(--mono);
+    font-size: 17px;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* ---------- odvodené hodnoty z príjmu ---------- */
+
+  .derived {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(148px, 1fr));
+    gap: 16px 14px;
+    padding-top: 16px;
+    border-top: 1px solid var(--line);
+  }
+
+  .derived > div { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+  .derived > div > span { font-size: 11.5px; color: var(--ink-2); line-height: 1.3; }
+
+  .derived b {
+    font-family: var(--mono);
+    font-size: 16px;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    line-height: 1.25;
+  }
+
+  .derived em {
+    font-style: normal;
+    font-family: var(--mono);
+    font-size: 10.5px;
+    color: var(--ink-3);
+    line-height: 1.3;
+  }
+
+  .derived .hi > span { color: var(--accent); font-weight: 650; }
+  .derived .hi b { color: var(--accent); font-size: 19px; }
+
+  /* ---------- import / export ---------- */
+
+  .btn-row { display: flex; flex-wrap: wrap; gap: 8px; }
+
+  .btn {
+    border: 1px solid var(--accent);
+    border-radius: 7px;
+    background: var(--accent);
+    color: var(--surface);
+    font-family: var(--sans);
+    font-size: 13px;
+    font-weight: 600;
+    padding: 9px 14px;
+    cursor: pointer;
+  }
+
+  .btn:hover { filter: brightness(1.08); }
+  .btn:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+
+  .btn-quiet {
+    background: transparent;
+    color: var(--ink-2);
+    border-color: var(--line-strong);
+  }
+
+  .btn-quiet:hover { color: var(--ink); border-color: var(--ink-3); filter: none; }
+
+  textarea#jsonBox {
+    width: 100%;
+    min-height: 104px;
+    resize: vertical;
+    background: var(--bg);
+    color: var(--ink);
+    border: 1px solid var(--line-strong);
+    border-radius: 7px;
+    padding: 10px;
+    font-family: var(--mono);
+    font-size: 12px;
+    line-height: 1.5;
+    outline: none;
+  }
+
+  textarea#jsonBox:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+
+  .status { font-size: 12.5px; line-height: 1.45; min-height: 1.45em; }
+  .status.ok { color: var(--ok); }
+  .status.bad { color: var(--bad); }
+
+  @media (max-width: 900px) {
+    .shell { grid-template-columns: minmax(0, 1fr); }
+    .rail { position: static; order: -1; }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    * { transition: none !important; }
+  }
+</style>
+
+<div class="wrap">
+
+  <header class="masthead">
+    <div class="eyebrow">Limity NBS &middot; orientačný prepočet</div>
+    <h1>Prejdem hypotékou? DSTI, DTI a LTV</h1>
+    <p class="lede">Banka Vás preveruje tromi nezávislými testami a musíte prejsť všetkými. Zadajte čísla vľavo &mdash; vpravo uvidíte, ktorý z limitov Vás zastaví ako prvý a aký úver z neho vychádza.</p>
+  </header>
+
+  <div class="shell">
+
+    <!-- ============ INPUTS ============ -->
+    <div class="col">
+
+      <section class="card">
+        <div class="card-head"><h2>Príjmy a domácnosť</h2><span class="step">vstup 1</span></div>
+        <div class="card-body">
+          <div class="grid-2">
+            <div class="field">
+              <label for="inc1">Váš čistý mesačný príjem</label>
+              <div class="input-shell"><input id="inc1" type="text" inputmode="decimal" value="1800"><span class="unit">€</span></div>
+            </div>
+            <div class="field">
+              <label for="inc2">Príjem spoludlžníka</label>
+              <div class="input-shell"><input id="inc2" type="text" inputmode="decimal" value="0"><span class="unit">€</span></div>
+            </div>
+            <div class="field">
+              <label for="adults">Dospelí v domácnosti navyše</label>
+              <div class="input-shell"><input id="adults" type="text" inputmode="numeric" value="0"><span class="unit">os.</span></div>
+              <div class="hint">Okrem Vás &mdash; napr. manžel/manželka.</div>
+            </div>
+            <div class="field">
+              <label for="kids">Vyživované deti</label>
+              <div class="input-shell"><input id="kids" type="text" inputmode="numeric" value="0"><span class="unit">det.</span></div>
+            </div>
+          </div>
+
+          <div class="grid-2">
+            <div class="field">
+              <label for="zm1">ŽM &ndash; prvý dospelý</label>
+              <div class="input-shell"><input id="zm1" type="text" inputmode="decimal" value="295.22"><span class="unit">€</span></div>
+            </div>
+            <div class="field">
+              <label for="zm2">ŽM &ndash; ďalší dospelý</label>
+              <div class="input-shell"><input id="zm2" type="text" inputmode="decimal" value="205.96"><span class="unit">€</span></div>
+            </div>
+            <div class="field">
+              <label for="zmk">ŽM &ndash; dieťa</label>
+              <div class="input-shell"><input id="zmk" type="text" inputmode="decimal" value="134.80"><span class="unit">€</span></div>
+            </div>
+          </div>
+          <div class="note">Predvolené hodnoty sú aktuálne platné sumy životného minima. Mení sa každý rok <b>k 1. júlu</b> &mdash; po tomto dátume si ich overte na stránke MPSVR SR a prepíšte.</div>
+
+          <div class="derived">
+            <div>
+              <span>Čistý príjem domácnosti</span>
+              <b id="derIncome">&mdash;</b>
+              <em id="derIncomeYear">&mdash;</em>
+            </div>
+            <div>
+              <span>Životné minimum domácnosti</span>
+              <b id="derZm">&mdash;</b>
+              <em id="derZmNote">&mdash;</em>
+            </div>
+            <div>
+              <span>Disponibilný príjem</span>
+              <b id="derFree">&mdash;</b>
+              <em>základ pre DSTI</em>
+            </div>
+            <div class="hi">
+              <span>Maximálny celkový dlh</span>
+              <b id="derMaxDebt">&mdash;</b>
+              <em id="derMaxDebtNote">&mdash;</em>
+            </div>
+            <div>
+              <span>Maximálne splátky spolu</span>
+              <b id="derMaxPay">&mdash;</b>
+              <em id="derMaxPayNote">&mdash;</em>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="card">
+        <div class="card-head"><h2>Existujúce záväzky</h2><span class="step">vstup 2</span></div>
+        <div class="card-body">
+          <div class="oblig-list" id="obligList"></div>
+          <div class="empty" id="obligEmpty">Žiadne záväzky. Pridajte každý zvlášť &mdash; a nezabudnite na <b>limity kreditných kariet a povolené prečerpanie</b>.</div>
+          <button class="btn-add" type="button" id="addOblig">+ Pridať záväzok</button>
+
+          <div class="field field-narrow">
+            <label for="coef">Koeficient na kartu a prečerpanie</label>
+            <div class="input-shell"><input id="coef" type="text" inputmode="decimal" value="5"><span class="unit">%</span></div>
+            <div class="hint">Banka z limitu počíta fiktívnu splátku, zvyčajne 3&ndash;5 %.</div>
+          </div>
+
+          <div class="oblig-sum">
+            <div><span>Splátky spolu &rarr; do DSTI</span><b id="sumPay">&mdash;</b></div>
+            <div><span>Dlh spolu &rarr; do DTI</span><b id="sumDebt">&mdash;</b></div>
+          </div>
+
+          <div class="note">Pri <b>hypotéke</b> zapnite stresový test &mdash; NBS vyžaduje posudzovať aj už bežiace úvery na bývanie pri sadzbe vyššej o 2 p. b. Sadzba sa dopočíta zo zostatku, splátky a zvyšnej splatnosti. <b>Limit karty a prečerpania</b> sa počíta, aj keď ich nevyužívate: do DSTI ako fiktívna splátka, do DTI v plnej výške.</div>
+        </div>
+      </section>
+
+      <section class="card">
+        <div class="card-head"><h2>Nový úver</h2><span class="step">vstup 3</span></div>
+        <div class="card-body">
+          <div class="grid-2">
+            <div class="field">
+              <label for="loan">Výška úveru</label>
+              <div class="input-shell"><input id="loan" type="text" inputmode="decimal" value="80000"><span class="unit">€</span></div>
+            </div>
+            <div class="field">
+              <label for="rate">Úroková sadzba</label>
+              <div class="input-shell"><input id="rate" type="text" inputmode="decimal" value="4.5"><span class="unit">%</span></div>
+            </div>
+            <div class="field">
+              <label for="years">Splatnosť</label>
+              <div class="input-shell"><input id="years" type="text" inputmode="decimal" value="30"><span class="unit">rok.</span></div>
+            </div>
+          </div>
+          <label class="check" for="stress">
+            <input id="stress" type="checkbox" checked>
+            <span><b>Stresový test +2 p. b.</b> &mdash; banka posudzuje splátku pri sadzbe zvýšenej o dva percentné body. Nechajte zapnuté, inak si výsledok vylepšíte oproti realite.</span>
+          </label>
+        </div>
+      </section>
+
+      <section class="card">
+        <div class="card-head"><h2>Zabezpečenie</h2><span class="step">vstup 4</span></div>
+        <div class="card-body">
+          <div class="grid-2">
+            <div class="field">
+              <label for="value">Hodnota nehnuteľnosti</label>
+              <div class="input-shell"><input id="value" type="text" inputmode="decimal" value="200000"><span class="unit">€</span></div>
+              <div class="hint">Hodnota od odhadcu banky, nie cena, ktorú si myslíte.</div>
+            </div>
+            <div class="field">
+              <label for="lien">Zostatok hypotéky na nej</label>
+              <div class="input-shell"><input id="lien" type="text" inputmode="decimal" value="0"><span class="unit">€</span></div>
+            </div>
+            <div class="field">
+              <label for="ltvLimit">Limit LTV</label>
+              <div class="input-shell"><input id="ltvLimit" type="text" inputmode="decimal" value="80"><span class="unit">%</span></div>
+              <div class="hint">80 % bežne. 90 % len časti klientov, pri rekreačnej nehnuteľnosti často 50&ndash;70 %.</div>
+            </div>
+          </div>
+          <div class="grid-2">
+            <div class="field">
+              <label for="dstiLimit">Limit DSTI</label>
+              <div class="input-shell"><input id="dstiLimit" type="text" inputmode="decimal" value="60"><span class="unit">%</span></div>
+            </div>
+            <div class="field">
+              <label for="dtiLimit">Limit DTI</label>
+              <div class="input-shell"><input id="dtiLimit" type="text" inputmode="decimal" value="8"><span class="unit">×</span></div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="card">
+        <div class="card-head"><h2>Uloženie a obnovenie</h2><span class="step">JSON</span></div>
+        <div class="card-body">
+          <p class="hint">Stránka si nič nepamätá. Pred zatvorením si údaje uložte do súboru &mdash; neskôr ich načítate a pokračujete tam, kde ste skončili. Súbor je čitateľný text, dá sa upraviť aj ručne.</p>
+
+          <div class="btn-row">
+            <button class="btn" type="button" id="btnExport">Uložiť do súboru</button>
+            <button class="btn" type="button" id="btnCopy">Kopírovať</button>
+            <button class="btn" type="button" id="btnImport">Načítať zo súboru</button>
+            <button class="btn btn-quiet" type="button" id="btnReset">Vynulovať</button>
+            <input type="file" id="fileInput" accept=".json,application/json" hidden>
+          </div>
+
+          <div class="field">
+            <label for="jsonBox">Alebo vložte JSON sem</label>
+            <textarea id="jsonBox" spellcheck="false" placeholder='{"verzia":1,"vstupy":{…},"zavazky":[…]}'></textarea>
+          </div>
+
+          <div class="btn-row">
+            <button class="btn" type="button" id="btnPaste">Načítať z textu</button>
+            <button class="btn btn-quiet" type="button" id="btnShow">Zobraziť aktuálne údaje</button>
+          </div>
+
+          <div class="status" id="ioStatus" role="status" aria-live="polite"></div>
+        </div>
+      </section>
+
+    </div>
+
+    <!-- ============ RESULTS ============ -->
+    <div class="rail">
+
+      <section class="card">
+        <div class="verdict">
+          <div>
+            <div class="verdict-label">Maximálny úver, ktorý prejde</div>
+            <div class="verdict-figure" id="maxLoan">&mdash;</div>
+          </div>
+          <div class="pay-row">
+            <div class="pay-cell">
+              <span class="k">Splátka podľa zmluvy</span>
+              <span class="v" id="payContract">&mdash;</span>
+            </div>
+            <div class="pay-cell">
+              <span class="k">Splátka pre test</span>
+              <span class="v" id="payTest">&mdash;</span>
+            </div>
+          </div>
+          <div class="verdict-because" id="because">&mdash;</div>
+        </div>
+      </section>
+
+      <section class="card">
+        <div class="card-head"><h2>Tri limity</h2><span class="step">značka = strop</span></div>
+        <div class="gates">
+
+          <div class="gate">
+            <div class="gate-top">
+              <span class="gate-name">DSTI <span>&mdash; unesiete splátku?</span></span>
+              <span class="gate-val" id="dstiVal">&mdash;</span>
+            </div>
+            <div class="track"><div class="fill ok" id="dstiFill" style="width:0"></div><div class="limit-tick"></div></div>
+            <div class="gate-foot">
+              <span class="gate-why">Splátky / (príjem &minus; životné minimum)</span>
+              <span class="pill ok" id="dstiPill">&mdash;</span>
+            </div>
+          </div>
+
+          <div class="gate">
+            <div class="gate-top">
+              <span class="gate-name">DTI <span>&mdash; celkový strop dlhu</span></span>
+              <span class="gate-val" id="dtiVal">&mdash;</span>
+            </div>
+            <div class="track"><div class="fill ok" id="dtiFill" style="width:0"></div><div class="limit-tick"></div></div>
+            <div class="gate-foot">
+              <span class="gate-why">Celkový dlh / čistý ročný príjem</span>
+              <span class="pill ok" id="dtiPill">&mdash;</span>
+            </div>
+          </div>
+
+          <div class="gate">
+            <div class="gate-top">
+              <span class="gate-name">LTV <span>&mdash; krytie nehnuteľnosťou</span></span>
+              <span class="gate-val" id="ltvVal">&mdash;</span>
+            </div>
+            <div class="track"><div class="fill ok" id="ltvFill" style="width:0"></div><div class="limit-tick"></div></div>
+            <div class="gate-foot">
+              <span class="gate-why">Úvery na nehnuteľnosti / jej hodnota</span>
+              <span class="pill ok" id="ltvPill">&mdash;</span>
+            </div>
+          </div>
+
+        </div>
+      </section>
+
+      <section class="card">
+        <div class="card-head"><h2>Stropy domácnosti</h2><span class="step">v € &middot; s novým úverom</span></div>
+        <div class="table-scroll">
+          <table class="caps">
+            <thead>
+              <tr><th>&nbsp;</th><th>Strop</th><th>Využité</th><th>Zostáva</th></tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>Splátky <span class="tsub">/m</span></td>
+                <td id="capPayMax">&mdash;</td><td id="capPayUsed">&mdash;</td><td id="capPayLeft">&mdash;</td>
+              </tr>
+              <tr>
+                <td>Celkový dlh</td>
+                <td id="capDebtMax">&mdash;</td><td id="capDebtUsed">&mdash;</td><td id="capDebtLeft">&mdash;</td>
+              </tr>
+              <tr>
+                <td>Nehnuteľnosť</td>
+                <td id="capLtvMax">&mdash;</td><td id="capLtvUsed">&mdash;</td><td id="capLtvLeft">&mdash;</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <section class="card">
+        <div class="card-head"><h2>Vplyv splatnosti</h2><span class="step">rovnaká suma</span></div>
+        <div class="table-scroll">
+          <table>
+            <thead>
+              <tr><th>Splatnosť</th><th>Splátka</th><th>DSTI</th><th>Stav</th></tr>
+            </thead>
+            <tbody id="maturityBody"></tbody>
+          </table>
+        </div>
+      </section>
+
+    </div>
+  </div>
+
+  <section class="footnotes">
+    <h2>Čo tento prepočet nevie</h2>
+    <ul>
+      <li><b>Nie je to ponuka banky.</b> Každá banka má nad limitmi NBS ešte vlastný scoring, vlastného odhadcu a vlastné pravidlá na typ nehnuteľnosti. Rovnaké čísla dopadnú v troch bankách rôzne.</li>
+      <li><b>Vek zužuje DSTI.</b> Pri žiadateľoch nad 40 rokov a pri splatnosti presahujúcej dôchodkový vek banka počíta s poklesom príjmu a limit DSTI je nižší než 60 %. Ak sa Vás to týka, skúste si limit ručne znížiť na 50 alebo 45 % a pozrite, čo to urobí.</li>
+      <li><b>DTI 8× má výnimku.</b> Žiadatelia vo veku 18&ndash;35 rokov s príjmom do 1,3-násobku priemernej mesačnej mzdy sa vedia dostať na 9×. Platí len pre malú časť novej produkcie, nedá sa na to stavať.</li>
+      <li><b>Príjem musí byť doložiteľný a stabilný.</b> Skúšobná doba, doba určitá, čerstvé podnikanie alebo príjem zo zahraničia sa krátia alebo neuznajú vôbec. Živnostníkom banka počíta príjem z daňového priznania koeficientom, nie podľa obratu.</li>
+      <li><b>Druhé záložné právo v poradí</b> väčšina bánk neakceptuje. Ak už na nehnuteľnosti hypotéka je, riešte to buď v tej istej banke, alebo refinancovaním s navýšením do jednej novej.</li>
+      <li><b>Predschválenie má obmedzenú platnosť</b> (bežne 3, niekedy 6 mesiacov) a sadzby ani limity NBS nie sú na budúci rok zaručené. Schválenie z augusta neplatí na marec.</li>
+    </ul>
+  </section>
+
+</div>
+
+<script>
+  var eur0 = new Intl.NumberFormat('sk-SK', { style: 'currency', currency: 'EUR', maximumFractionDigits: 0 });
+  var eur2 = new Intl.NumberFormat('sk-SK', { style: 'currency', currency: 'EUR', minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  // Bez symbolu — pre tabuľku stropov, kde by sa tri menové stĺpce nezmestili.
+  var plain0 = new Intl.NumberFormat('sk-SK', { maximumFractionDigits: 0 });
+  var plain1 = new Intl.NumberFormat('sk-SK', { maximumFractionDigits: 1 });
+  var plain2 = new Intl.NumberFormat('sk-SK', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+  var STATIC_IDS = ['inc1', 'inc2', 'adults', 'kids', 'zm1', 'zm2', 'zmk', 'coef',
+                    'loan', 'rate', 'years', 'value', 'lien', 'ltvLimit', 'dstiLimit', 'dtiLimit'];
+
+  var TYPES = {
+    hypo:    { label: 'Hypotéka',             fields: ['pay', 'bal', 'yrs'], stress: true,  debt: true },
+    uver:    { label: 'Spotrebný úver',       fields: ['pay', 'bal'],        stress: false, debt: true },
+    leasing: { label: 'Leasing / splátky',    fields: ['pay', 'bal'],        stress: false, debt: true },
+    karta:   { label: 'Kreditná karta',       fields: ['lim'],               stress: false, debt: true },
+    precerp: { label: 'Povolené prečerpanie', fields: ['lim'],               stress: false, debt: true },
+    ine:     { label: 'Výživné / iné platby', fields: ['pay'],               stress: false, debt: false }
+  };
+
+  function $(id) { return document.getElementById(id); }
+
+  function parseNum(raw) {
+    var n = parseFloat(String(raw == null ? '' : raw).replace(/\s/g, '').replace(',', '.'));
+    return isFinite(n) && n > 0 ? n : 0;
+  }
+
+  function num(id) { return parseNum($(id).value); }
+
+  function annuity(P, ratePct, years) {
+    var n = Math.round(years * 12);
+    if (P <= 0 || n <= 0) return 0;
+    var r = ratePct / 100 / 12;
+    if (r <= 0) return P / n;
+    return P * r / (1 - Math.pow(1 + r, -n));
+  }
+
+  function principal(pmt, ratePct, years) {
+    var n = Math.round(years * 12);
+    if (pmt <= 0 || n <= 0) return 0;
+    var r = ratePct / 100 / 12;
+    if (r <= 0) return pmt * n;
+    return pmt * (1 - Math.pow(1 + r, -n)) / r;
+  }
+
+  function statusOf(value, limit) {
+    if (limit <= 0) return 'bad';
+    var q = value / limit;
+    if (q > 1) return 'bad';
+    if (q > 0.9) return 'warn';
+    return 'ok';
+  }
+
+  var LABEL = { ok: 'V limite', warn: 'Na hrane', bad: 'Prekročené' };
+
+  // Zo zostatku, splátky a zvyšnej splatnosti odvodí implikovanú sadzbu (bisekcia).
+  function impliedRate(balance, payment, years) {
+    var n = Math.round(years * 12);
+    if (balance <= 0 || payment <= 0 || n <= 0) return -1;
+    if (payment * n <= balance) return 0;
+    if (annuity(balance, 200, years) < payment) return -1;
+    var lo = 0, hi = 200;
+    for (var i = 0; i < 120; i++) {
+      var mid = (lo + hi) / 2;
+      if (annuity(balance, mid, years) < payment) lo = mid; else hi = mid;
+    }
+    return (lo + hi) / 2;
+  }
+
+  function applyType(row) {
+    var spec = TYPES[row.querySelector('.type-sel').value];
+    Array.prototype.forEach.call(row.querySelectorAll('.ofield'), function (f) {
+      f.classList.toggle('hide', spec.fields.indexOf(f.getAttribute('data-field')) === -1);
+    });
+    row.querySelector('.oblig-stress').classList.toggle('hide', !spec.stress);
+  }
+
+  function addRow(preset) {
+    var p = (preset && typeof preset === 'object') ? preset : {};
+    var type = TYPES[p.typ] ? p.typ : (typeof preset === 'string' && TYPES[preset] ? preset : 'uver');
+
+    var opts = Object.keys(TYPES).map(function (k) {
+      return '<option value="' + k + '"' + (k === type ? ' selected' : '') + '>' + TYPES[k].label + '</option>';
+    }).join('');
+
+    var row = document.createElement('div');
+    row.className = 'oblig';
+    row.innerHTML =
+      '<div class="oblig-head">' +
+        '<select class="type-sel" aria-label="Typ záväzku">' + opts + '</select>' +
+        '<div class="input-shell"><input type="text" class="oblig-name" placeholder="Popis (nepovinné)" aria-label="Popis záväzku"></div>' +
+        '<button type="button" class="btn-del" aria-label="Odstrániť záväzok" title="Odstrániť">&times;</button>' +
+      '</div>' +
+      '<div class="oblig-fields">' +
+        '<div class="ofield" data-field="pay"><span>Splátka</span><div class="input-shell"><input type="text" inputmode="decimal" data-f="pay" value="0"><span class="unit">€/m</span></div></div>' +
+        '<div class="ofield" data-field="bal"><span>Zostatok istiny</span><div class="input-shell"><input type="text" inputmode="decimal" data-f="bal" value="0"><span class="unit">€</span></div></div>' +
+        '<div class="ofield" data-field="yrs"><span>Zvyšná splatnosť</span><div class="input-shell"><input type="text" inputmode="decimal" data-f="yrs" value="0"><span class="unit">rok.</span></div></div>' +
+        '<div class="ofield" data-field="lim"><span>Limit</span><div class="input-shell"><input type="text" inputmode="decimal" data-f="lim" value="0"><span class="unit">€</span></div></div>' +
+      '</div>' +
+      '<div class="oblig-stress"><label><input type="checkbox" class="stress-cb">Stresovať +2 p. b.</label><span class="stress-out"></span></div>';
+
+    row.querySelector('.oblig-name').value = p.popis == null ? '' : String(p.popis);
+    row.querySelector('[data-f="pay"]').value = p.splatka == null ? '0' : String(p.splatka);
+    row.querySelector('[data-f="bal"]').value = p.zostatok == null ? '0' : String(p.zostatok);
+    row.querySelector('[data-f="yrs"]').value = p.zvysnaSplatnost == null ? '0' : String(p.zvysnaSplatnost);
+    row.querySelector('[data-f="lim"]').value = p.limit == null ? '0' : String(p.limit);
+    row.querySelector('.stress-cb').checked = p.stres == null ? true : !!p.stres;
+
+    row.querySelector('.type-sel').addEventListener('change', function () { applyType(row); calc(); });
+    row.querySelector('.btn-del').addEventListener('click', function () { row.remove(); calc(); });
+    Array.prototype.forEach.call(row.querySelectorAll('input'), function (input) {
+      input.addEventListener('input', calc);
+      input.addEventListener('change', calc);
+    });
+
+    $('obligList').appendChild(row);
+    applyType(row);
+    return row;
+  }
+
+  function readObligations() {
+    var coef = num('coef') / 100;
+    var totalPay = 0, totalDebt = 0;
+
+    Array.prototype.forEach.call(document.querySelectorAll('.oblig'), function (row) {
+      var type = row.querySelector('.type-sel').value;
+      var spec = TYPES[type];
+      var get = function (k) { return parseNum(row.querySelector('[data-f="' + k + '"]').value); };
+      var out = row.querySelector('.stress-out');
+
+      if (spec.fields.indexOf('lim') !== -1) {
+        var lim = get('lim');
+        totalPay += lim * coef;
+        totalDebt += lim;
+        out.textContent = '';
+        return;
+      }
+
+      var pay = get('pay');
+      var bal = get('bal');
+      var yrs = get('yrs');
+      var effective = pay;
+
+      if (spec.stress && row.querySelector('.stress-cb').checked) {
+        if (pay > 0 && bal > 0 && yrs > 0) {
+          var ir = impliedRate(bal, pay, yrs);
+          if (ir < 0) {
+            out.textContent = 'čísla si neodpovedajú — skontrolujte ich';
+          } else {
+            var stressed = annuity(bal, ir + 2, yrs);
+            if (stressed > effective) effective = stressed;
+            out.textContent = ir.toFixed(2) + ' % → ' + (ir + 2).toFixed(2) + ' %  ·  ' + eur2.format(stressed);
+          }
+        } else {
+          out.textContent = 'doplňte splátku, zostatok a zvyšnú splatnosť';
+        }
+      } else {
+        out.textContent = '';
+      }
+
+      totalPay += effective;
+      if (spec.debt) totalDebt += bal;
+    });
+
+    return { pay: totalPay, debt: totalDebt };
+  }
+
+  function paint(prefix, value, limit, text) {
+    var st = statusOf(value, limit);
+    var fill = document.getElementById(prefix + 'Fill');
+    var pill = document.getElementById(prefix + 'Pill');
+    document.getElementById(prefix + 'Val').textContent = text;
+    fill.style.width = Math.min(limit > 0 ? (value / (limit * 1.35)) * 100 : 0, 100).toFixed(1) + '%';
+    fill.className = 'fill ' + st;
+    pill.className = 'pill ' + st;
+    pill.textContent = LABEL[st];
+    return st;
+  }
+
+  function calc() {
+    var income = num('inc1') + num('inc2');
+    var zm = num('zm1') + num('zm2') * num('adults') + num('zmk') * num('kids');
+    var free = income - zm;
+
+    var ob = readObligations();
+    var existingPay = ob.pay;
+    var existingDebt = ob.debt;
+
+    $('obligEmpty').classList.toggle('hide', $('obligList').children.length > 0);
+    $('sumPay').textContent = eur2.format(existingPay);
+    $('sumDebt').textContent = eur0.format(existingDebt);
+
+    var loan = num('loan');
+    var rate = num('rate');
+    var years = num('years');
+    var testRate = rate + (document.getElementById('stress').checked ? 2 : 0);
+
+    var payContract = annuity(loan, rate, years);
+    var payTest = annuity(loan, testRate, years);
+
+    var dstiLimit = num('dstiLimit');
+    var dtiLimit = num('dtiLimit');
+    var ltvLimit = num('ltvLimit');
+    var value = num('value');
+    var lien = num('lien');
+
+    // --- DSTI ---
+    var dsti = free > 0 ? (existingPay + payTest) / free * 100 : 999;
+    var maxPayTotal = dstiLimit / 100 * free;
+    var maxLoanDsti = Math.max(0, principal(maxPayTotal - existingPay, testRate, years));
+
+    // --- DTI ---
+    var yearly = income * 12;
+    var dti = yearly > 0 ? (existingDebt + loan) / yearly : 999;
+    var maxLoanDti = Math.max(0, dtiLimit * yearly - existingDebt);
+
+    // --- LTV ---
+    var ltv = value > 0 ? (lien + loan) / value * 100 : 999;
+    var maxLoanLtv = Math.max(0, ltvLimit / 100 * value - lien);
+
+    document.getElementById('payContract').textContent = payContract > 0 ? eur2.format(payContract) : '—';
+    document.getElementById('payTest').textContent = payTest > 0 ? eur2.format(payTest) : '—';
+
+    paint('dsti', dsti, dstiLimit, free > 0 ? dsti.toFixed(1) + ' %' : 'n/a');
+    paint('dti', dti, dtiLimit, yearly > 0 ? dti.toFixed(2) + '×' : 'n/a');
+    paint('ltv', ltv, ltvLimit, value > 0 ? ltv.toFixed(1) + ' %' : 'n/a');
+
+    // Absolútne stropy pre celú domácnosť — nie zostatková kapacita, ale
+    // maximum, ktoré test dovolí, a koľko z neho už je obsadené.
+    function cell(id, value, fmt, isLeft) {
+      var node = $(id);
+      node.textContent = fmt.format(value);
+      node.className = isLeft ? (value < 0 ? 'neg' : 'left-ok') : '';
+    }
+    var maxPayAbs = Math.max(0, maxPayTotal);
+    var maxDebtAbs = Math.max(0, dtiLimit * yearly);
+    var maxLtvAbs = Math.max(0, ltvLimit / 100 * value);
+    var usedPay = existingPay + payTest;
+    var usedDebt = existingDebt + loan;
+    var usedLtv = lien + loan;
+
+    cell('capPayMax', maxPayAbs, plain2, false);
+    cell('capPayUsed', usedPay, plain2, false);
+    cell('capPayLeft', maxPayAbs - usedPay, plain2, true);
+    cell('capDebtMax', maxDebtAbs, plain0, false);
+    cell('capDebtUsed', usedDebt, plain0, false);
+    cell('capDebtLeft', maxDebtAbs - usedDebt, plain0, true);
+    cell('capLtvMax', maxLtvAbs, plain0, false);
+    cell('capLtvUsed', usedLtv, plain0, false);
+    cell('capLtvLeft', maxLtvAbs - usedLtv, plain0, true);
+
+    // Odvodené hodnoty priamo pod príjmami — čo príjem domácnosti dovoľuje,
+    // ešte pred akýmkoľvek konkrétnym úverom.
+    var people = 1 + num('adults') + num('kids');
+    $('derIncome').textContent = eur2.format(income);
+    $('derIncomeYear').textContent = eur0.format(yearly) + ' ročne';
+    $('derZm').textContent = eur2.format(zm);
+    $('derZmNote').textContent = people === 1 ? '1 osoba' : (people >= 2 && people <= 4 ? people + ' osoby' : people + ' osôb');
+    $('derFree').textContent = eur2.format(Math.max(0, free));
+    $('derMaxDebt').textContent = eur0.format(maxDebtAbs);
+    $('derMaxDebtNote').textContent = plain1.format(dtiLimit) + '× ročný čistý príjem';
+    $('derMaxPay').textContent = eur2.format(maxPayAbs);
+    $('derMaxPayNote').textContent = plain1.format(dstiLimit) + ' % z disponibilného';
+
+    var caps = [
+      { name: 'DSTI', why: 'z Vášho príjmu nevychádza vyššia splátka', v: maxLoanDsti },
+      { name: 'DTI', why: 'narazíte na celkový strop dlhu 8× ročný príjem', v: maxLoanDti },
+      { name: 'LTV', why: 'nehnuteľnosť nekryje viac', v: maxLoanLtv }
+    ].sort(function (a, b) { return a.v - b.v; });
+
+    var binding = caps[0];
+    document.getElementById('maxLoan').textContent = eur0.format(binding.v);
+
+    var head = free <= 0
+      ? '<b>Príjem nepokrýva ani životné minimum</b> domácnosti — pri týchto číslach banka úver neposkytne.'
+      : 'Zastaví Vás <b>' + binding.name + '</b> — ' + binding.why + '.';
+
+    document.getElementById('because').innerHTML = head +
+      '<br>DSTI ' + eur0.format(caps.filter(function (c) { return c.name === 'DSTI'; })[0].v) +
+      ' &middot; DTI ' + eur0.format(caps.filter(function (c) { return c.name === 'DTI'; })[0].v) +
+      ' &middot; LTV ' + eur0.format(caps.filter(function (c) { return c.name === 'LTV'; })[0].v);
+
+    // --- maturity comparison ---
+    var rows = '';
+    [8, 15, 20, 30].forEach(function (y) {
+      var pc = annuity(loan, rate, y);
+      var pt = annuity(loan, testRate, y);
+      var d = free > 0 ? (existingPay + pt) / free * 100 : 999;
+      var st = statusOf(d, dstiLimit);
+      rows += '<tr' + (Math.round(years) === y ? ' class="highlight"' : '') + '>' +
+        '<td>' + y + ' rok.</td>' +
+        '<td>' + (pc > 0 ? eur0.format(pc) : '—') + '</td>' +
+        '<td>' + (free > 0 ? d.toFixed(1) + ' %' : 'n/a') + '</td>' +
+        '<td><span class="pill ' + st + '">' + LABEL[st] + '</span></td>' +
+        '</tr>';
+    });
+    document.getElementById('maturityBody').innerHTML = rows;
+  }
+
+  /* ---------- uloženie a obnovenie ---------- */
+
+  function snapshot() {
+    var vstupy = {};
+    STATIC_IDS.forEach(function (id) { vstupy[id] = $(id).value; });
+    vstupy.stresNovehoUveru = $('stress').checked;
+
+    var zavazky = [];
+    Array.prototype.forEach.call(document.querySelectorAll('.oblig'), function (row) {
+      zavazky.push({
+        typ: row.querySelector('.type-sel').value,
+        popis: row.querySelector('.oblig-name').value,
+        splatka: row.querySelector('[data-f="pay"]').value,
+        zostatok: row.querySelector('[data-f="bal"]').value,
+        zvysnaSplatnost: row.querySelector('[data-f="yrs"]').value,
+        limit: row.querySelector('[data-f="lim"]').value,
+        stres: row.querySelector('.stress-cb').checked
+      });
+    });
+
+    return { verzia: 1, vstupy: vstupy, zavazky: zavazky };
+  }
+
+  function restore(data) {
+    // Najprv sa overí celý vstup a až potom sa mení stránka, aby chybný
+    // import nenechal po sebe polovičný stav.
+    if (!data || typeof data !== 'object' || Array.isArray(data)) throw new Error('očakával sa objekt s poľami "vstupy" a "zavazky"');
+    if (data.vstupy != null && (typeof data.vstupy !== 'object' || Array.isArray(data.vstupy))) throw new Error('"vstupy" musí byť objekt');
+    if (data.zavazky != null && !Array.isArray(data.zavazky)) throw new Error('"zavazky" musí byť pole');
+
+    var list = (data.zavazky || []).map(function (z, i) {
+      if (z == null || typeof z !== 'object' || Array.isArray(z)) throw new Error('záväzok č. ' + (i + 1) + ' nie je objekt');
+      if (z.typ != null && !TYPES[z.typ]) throw new Error('neznámy typ záväzku "' + z.typ + '" v záväzku č. ' + (i + 1));
+      return z;
+    });
+
+    var v = data.vstupy;
+    if (v) {
+      STATIC_IDS.forEach(function (id) {
+        if (Object.prototype.hasOwnProperty.call(v, id)) $(id).value = String(v[id]);
+      });
+      if (typeof v.stresNovehoUveru === 'boolean') $('stress').checked = v.stresNovehoUveru;
+    }
+
+    $('obligList').innerHTML = '';
+    list.forEach(function (z) { addRow(z); });
+    calc();
+  }
+
+  function say(msg, cls) {
+    var s = $('ioStatus');
+    s.textContent = msg;
+    s.className = 'status' + (cls ? ' ' + cls : '');
+  }
+
+  function plural(n) { return n === 1 ? '1 záväzok' : (n >= 2 && n <= 4 ? n + ' záväzky' : n + ' záväzkov'); }
+
+  function load(text, name) {
+    if (!String(text).trim()) { say('Nie je čo načítať — pole je prázdne.', 'bad'); return; }
+    var data;
+    try { data = JSON.parse(text); }
+    catch (e) { say('Toto nie je platný JSON: ' + e.message, 'bad'); return; }
+    try { restore(data); }
+    catch (e) { say('Údaje sa nedali použiť — ' + e.message + '.', 'bad'); return; }
+    say('Načítané' + (name ? ' zo súboru ' + name : '') + ' — ' + plural($('obligList').children.length) + '.', 'ok');
+  }
+
+  $('btnShow').addEventListener('click', function () {
+    $('jsonBox').value = JSON.stringify(snapshot(), null, 2);
+    say('Aktuálne údaje sú vypísané nižšie.', 'ok');
+  });
+
+  $('btnExport').addEventListener('click', function () {
+    var text = JSON.stringify(snapshot(), null, 2);
+    try {
+      var url = URL.createObjectURL(new Blob([text], { type: 'application/json' }));
+      var a = document.createElement('a');
+      a.href = url;
+      a.download = 'hypo-kalkulacka.json';
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(function () { URL.revokeObjectURL(url); }, 4000);
+      say('Súbor hypo-kalkulacka.json bol odoslaný na stiahnutie. Ak sa nič nestalo, použite Kopírovať.', 'ok');
+    } catch (e) {
+      $('jsonBox').value = text;
+      say('Stiahnutie tu nie je povolené. Údaje sú vypísané nižšie — skopírujte si ich.', 'bad');
+    }
+  });
+
+  function copyManually() {
+    var mac = /Mac|iPhone|iPad|iPod/.test(navigator.userAgent);
+    say('Text je označený nižšie — skopírujte ho klávesmi ' + (mac ? '⌘ + C' : 'Ctrl + C') + '.', '');
+  }
+
+  $('btnCopy').addEventListener('click', function () {
+    var text = JSON.stringify(snapshot(), null, 2);
+    var box = $('jsonBox');
+    box.value = text;
+    box.focus();
+    box.select();
+
+    var copied = function () { say('Skopírované do schránky.', 'ok'); };
+
+    // V sandboxovanom iframe je asynchrónne Clipboard API zvyčajne zakázané,
+    // ale synchrónny execCommand v rámci kliknutia prejde. Preto ide prvý.
+    var sync = false;
+    try { sync = document.execCommand('copy'); } catch (e) { sync = false; }
+    if (sync) { copied(); return; }
+
+    // Inštrukcia sa zobrazí hneď — text je označený, takže platí za každých
+    // okolností. Ak asynchrónna schránka dobehne, hlásenie sa len prepíše.
+    copyManually();
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(copied, function () {});
+    }
+  });
+
+  $('btnImport').addEventListener('click', function () { $('fileInput').click(); });
+
+  $('fileInput').addEventListener('change', function (ev) {
+    var f = ev.target.files && ev.target.files[0];
+    ev.target.value = '';
+    if (!f) return;
+    var reader = new FileReader();
+    reader.onload = function () { load(String(reader.result), f.name); };
+    reader.onerror = function () { say('Súbor sa nepodarilo prečítať.', 'bad'); };
+    reader.readAsText(f);
+  });
+
+  $('btnPaste').addEventListener('click', function () { load($('jsonBox').value, null); });
+
+  $('addOblig').addEventListener('click', function () {
+    var row = addRow('uver');
+    calc();
+    row.querySelector('.oblig-name').focus();
+  });
+
+  Array.prototype.forEach.call(document.querySelectorAll('.card-body input, .card-body select'), function (node) {
+    if (node.type === 'file') return;
+    node.addEventListener('input', calc);
+    node.addEventListener('change', calc);
+  });
+
+  calc();
+
+  var DEFAULTS = snapshot();
+
+  $('btnReset').addEventListener('click', function () {
+    restore(DEFAULTS);
+    $('jsonBox').value = '';
+    say('Vynulované na východiskové hodnoty.', 'ok');
+  });
+</script>
+</body>
+</html>
